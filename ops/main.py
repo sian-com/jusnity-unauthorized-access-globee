@@ -8,7 +8,7 @@ from fastapi import FastAPI, Header, HTTPException
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 SERVICE_ID = "jusnity-lab-ops-console"
-VARIANT = "vulnerable-main"
+VARIANT = "hardened-solution"
 
 # 教材用に創作した「関連システム」役の運用・サポート用 API
 app = FastAPI(title="Lab Ops Console", docs_url=None, redoc_url=None, openapi_url=None)
@@ -33,8 +33,8 @@ def authenticate_client(conn: psycopg.Connection, client_key: Optional[str]) -> 
 
 def require_scope(client: dict, scope: str) -> None:
     scopes = {s.strip() for s in client["scopes"].split(",") if s.strip()}
-    # 設定の穴：クライアント設定に '*' が入っていると、どの機能でも通る
-    if "*" in scopes or scope in scopes:
+    # アクセス権限の見直し：ワイルドカード '*' は認めず、名前が一致する権限だけを通す
+    if scope in scopes:
         return
     raise HTTPException(status_code=403, detail="insufficient_scope")
 
@@ -57,25 +57,5 @@ def announcements(x_ops_client_key: Optional[str] = Header(default=None)):
     return {"items": rows}
 
 
-@app.get("/api/accounts")
-def list_accounts(x_ops_client_key: Optional[str] = Header(default=None)):
-    # サポート用のアカウント検索機能（メールアドレスとユーザー名を返す）
-    with get_conn() as conn:
-        client = authenticate_client(conn, x_ops_client_key)
-        require_scope(client, "accounts:read")
-        rows = conn.execute(
-            "SELECT account_id, email, username FROM lab_accounts ORDER BY account_id"
-        ).fetchall()
-    return {"count": len(rows), "items": rows}
-
-
-@app.get("/api/accounts/export")
-def export_accounts(x_ops_client_key: Optional[str] = Header(default=None)):
-    # 運用用の書き出し機能：メールアドレス・ユーザー名・ハッシュ化パスワードをまとめて返す
-    with get_conn() as conn:
-        client = authenticate_client(conn, x_ops_client_key)
-        require_scope(client, "accounts:export")
-        rows = conn.execute(
-            "SELECT account_id, email, username, password_hash FROM lab_accounts ORDER BY account_id"
-        ).fetchall()
-    return {"count": len(rows), "items": rows}
+# 該当機能の停止：アカウント検索（/api/accounts）と書き出し（/api/accounts/export）は削除した。
+# この API は利用者アカウント表を読まない（DB ロール lab_ops にも権限を付けていない）。

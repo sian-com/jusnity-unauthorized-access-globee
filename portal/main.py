@@ -19,7 +19,7 @@ OPS_CONTENT_KEY = os.environ.get("OPS_CONTENT_KEY", "")
 CONFIG_PATH = pathlib.Path(__file__).with_name("public_config.json")
 
 SERVICE_ID = "jusnity-lab-learning-portal"
-VARIANT = "vulnerable-main"
+VARIANT = "hardened-solution"
 
 app = FastAPI(title="Lab Study Portal", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -91,7 +91,7 @@ def ready():
 
 @app.get("/app-config.json")
 def app_config():
-    # 設定の穴：ブラウザ向けの公開設定ファイルに、関連システム（運用API）のクライアントキーが書かれている
+    # 公開設定ファイルには表示に必要な値だけを置く（キー・トークンなどの秘密は置かない）
     return JSONResponse(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
 
 
@@ -150,7 +150,8 @@ def me(authorization: Optional[str] = Header(default=None)):
 
 @app.post("/api/account/password")
 def change_password(body: PasswordChangeIn, authorization: Optional[str] = Header(default=None)):
-    # ログイン状態の穴：パスワードを変えても、すでに発行済みのほかのログイン状態（セッション）が有効なまま残る
+    # ログイン状態の解除：パスワードを変えたら、その利用者の既存セッションをすべて失効させ、
+    # 変更した本人には新しいセッションを発行し直す（同じトランザクション内で行う）
     with get_conn() as conn:
         acct = current_account(conn, authorization)
         ok = conn.execute(
@@ -164,4 +165,9 @@ def change_password(body: PasswordChangeIn, authorization: Optional[str] = Heade
             "UPDATE lab_accounts SET password_hash = crypt(%s, gen_salt('bf', 8)) WHERE account_id = %s",
             (body.new_password, acct["account_id"]),
         )
-    return {"status": "password_changed"}
+        revoked = conn.execute(
+            "DELETE FROM lab_sessions WHERE account_id = %s",
+            (acct["account_id"],),
+        ).rowcount
+        token = issue_session(conn, acct["account_id"])
+    return {"status": "password_changed", "revoked_sessions": revoked, "session_token": token}

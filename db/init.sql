@@ -1,10 +1,17 @@
--- 教材用の架空データベース初期化スクリプト（main：脆弱な構成）
+-- 教材用の架空データベース初期化スクリプト（solution：漏れたキーの失効・クライアント権限の縮小・DBロールの最小権限）
 -- 実在の人物・企業・学校・認証情報は一切含まない。パスワードは初期化のたびに乱数から bcrypt で作る。
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-CREATE ROLE lab_portal WITH LOGIN PASSWORD 'lab_portal_demo_pass';
-CREATE ROLE lab_ops WITH LOGIN PASSWORD 'lab_ops_demo_pass';
+CREATE ROLE lab_portal WITH LOGIN PASSWORD 'lab_portal_demo_pass'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+CREATE ROLE lab_ops WITH LOGIN PASSWORD 'lab_ops_demo_pass'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+
+REVOKE ALL ON DATABASE lab_study FROM PUBLIC;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT ON DATABASE lab_study TO lab_portal, lab_ops;
+GRANT USAGE ON SCHEMA public TO lab_portal, lab_ops;
 
 -- 利用者アカウント（学習ポータル側）
 CREATE TABLE lab_accounts (
@@ -45,22 +52,25 @@ INSERT INTO ops_announcements (announcement_id, title, body) VALUES
     (2, '学習記録の表示改善（デモ）', '教材用の架空のお知らせです。');
 
 -- 関連システムの API クライアント設定（キーは SHA-256 だけを保存する）
--- 設定の穴：どちらのクライアントにも全権限 '*' が付いている。
---   widget       ：公開設定ファイル（/app-config.json）にキーが書かれたサポート用ウィジェット
---   content_sync ：ポータルがサーバー側でお知らせを読むためのクライアント
+-- 認証情報の変更：公開設定ファイルに書かれていた widget のキーは登録しない（失効）。
+-- アクセス権限の見直し：残す content_sync はお知らせの読み取りだけ。'*' は使わない。
 CREATE TABLE ops_api_clients (
     client_name TEXT PRIMARY KEY,
     key_sha256 TEXT NOT NULL UNIQUE CHECK (char_length(key_sha256) = 64),
-    scopes TEXT NOT NULL
+    scopes TEXT NOT NULL CHECK (scopes !~ '\*')
 );
 
 INSERT INTO ops_api_clients (client_name, key_sha256, scopes) VALUES
-    ('widget',       encode(sha256('demo_widget_client_0001'::bytea), 'hex'), '*'),
-    ('content_sync', encode(sha256('demo_content_sync_0002'::bytea), 'hex'), '*');
+    ('content_sync', encode(sha256('demo_content_sync_0002'::bytea), 'hex'), 'announcements:read');
 
--- 権限の穴：運用API用のロールが利用者アカウント（メールアドレス・ハッシュ化パスワード）を読み書きできる
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO lab_ops;
-GRANT UPDATE ON lab_accounts TO lab_ops;
+-- 最小権限：運用API用ロール lab_ops は、お知らせとクライアント設定（必要な列）だけを読める。
+-- 利用者アカウント表・セッション表には一切の権限を付けない。
+GRANT SELECT ON ops_announcements TO lab_ops;
+GRANT SELECT (client_name, key_sha256, scopes) ON ops_api_clients TO lab_ops;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO lab_portal;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO lab_portal;
+-- 学習ポータル用ロール lab_portal は、利用者アカウントとセッションに必要な操作だけ。
+-- 関連システム側の表（お知らせ・クライアント設定）には権限を付けない。
+GRANT SELECT (account_id, email, password_hash), INSERT (email, password_hash, display_name) ON lab_accounts TO lab_portal;
+GRANT UPDATE (password_hash) ON lab_accounts TO lab_portal;
+GRANT SELECT, INSERT, DELETE ON lab_sessions TO lab_portal;
+GRANT USAGE ON SEQUENCE lab_accounts_account_id_seq, lab_sessions_session_id_seq TO lab_portal;

@@ -1,10 +1,4 @@
 {
   "app_name": "Lab Study Portal（教材用デモ）",
-  "announcements_path": "/api/announcements",
-  "ops_api_base": "/ops/api",
-  "support_widget": {
-    "enabled": true,
-    "client_key": "demo_widget_client_0001",
-    "note": "サポート用ウィジェットがお知らせを読むための関連システム用キー"
-  }
+  "announcements_path": "/api/announcements"
 }

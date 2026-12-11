@@ -1,4 +1,4 @@
-name: jusnity-lab-d162-main
+name: jusnity-lab-d162-solution
 
 services:
   db:
@@ -9,6 +9,8 @@ services:
       POSTGRES_PASSWORD: demo_pg_root_pass_change_me
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks:
+      - backend
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lab_study"]
       interval: 2s
@@ -16,19 +18,19 @@ services:
       retries: 20
 
   ops:
-    # 関連システム役（運用・サポート用API）。教材用に創作した最小構成
+    # 関連システム役（運用API）：ホストへのポート公開なし、内部ネットワークだけにつなぐ
     build: ./ops
     environment:
       DATABASE_URL: postgresql://lab_ops:lab_ops_demo_pass@db:5432/lab_study
     depends_on:
       db:
         condition: service_healthy
-    # 設定の穴：関連システムの直通ポートがホスト側に開いたままになっている
-    ports:
-      - "127.0.0.1:${LAB_OPS_PORT:-23881}:8000"
+    expose:
+      - "8000"
+    networks:
+      - backend
 
   portal:
-    # 利用者向けの学習ポータル（教材用）
     build: ./portal
     environment:
       DATABASE_URL: postgresql://lab_portal:lab_portal_demo_pass@db:5432/lab_study
@@ -39,6 +41,11 @@ services:
         condition: service_healthy
       ops:
         condition: service_started
+    expose:
+      - "8000"
+    networks:
+      - frontend
+      - backend
 
   gateway:
     image: nginx:1.27-alpine
@@ -46,6 +53,12 @@ services:
       - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - portal
-      - ops
     ports:
       - "127.0.0.1:${LAB_PORT:-23880}:8080"
+    networks:
+      - frontend
+
+networks:
+  frontend:
+  backend:
+    internal: true
