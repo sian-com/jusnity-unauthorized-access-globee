@@ -2,7 +2,7 @@
 
 2026年10月22日付で株式会社Globeeが公表した「[第三者による不正アクセスおよび個人情報漏えいのおそれに関するお詫びとお知らせ](https://contents.abceed.com/news/20261022.pdf)」で示された構造（英語学習サービス「abceed」の**関連システム**に対し、**設定等を悪用した不正アクセス**が行われ、メールアドレスとハッシュ化されたパスワードが漏えいしたおそれ）と、公表された対応（経路の遮断・該当機能の停止・アクセス権限の見直し・認証情報の変更・ログイン状態の解除）を、ローカル環境（`127.0.0.1`）で再現・修正演習できる**非公式の学習用リポジトリ**です。
 
-解説記事（公式発表の整理・多層対策・AIエージェント修正実測）：[設定の悪用による不正アクセスとは｜abceed関連システムの事例とDocker公開ラボ（Jusnity）](https://jusnity.shian.space/blog/unauthorized-access-globee/)
+解説記事（公式発表の整理・多層対策・AIエージェント修正実測）：[設定の悪用による不正アクセスとは｜abceed関連システムの事例（10,834アカウント）とDocker公開ラボ（Jusnity）](https://jusnity.shian.space/blog/unauthorized-access-globee/)
 
 > **重要な注意・利用境界（必ず確認してください）**
 >
@@ -55,7 +55,7 @@
 - **OS / シェル**：macOS / Linux（Windows の場合は WSL2）
 - **Docker / Docker Compose v2**：Docker Engine 28.0.0 以降推奨（`docker version --format '{{.Server.Version}}'` で確認）
 - **コマンド**：`curl`、`bash`、`python3`
-- **ポート変更**：環境変数 `LAB_PORT`（既定 `23880`）と `LAB_OPS_PORT`（既定 `23881`、`main` のみ使用）で変更できます（`.env` ではなくシェル環境変数で Compose とスクリプトの双方に渡してください）。
+- **ポート変更**：環境変数 `LAB_PORT`（既定 `23880`）と `LAB_OPS_PORT`（既定 `23881`、`main` の直通ポートおよび `solution/scripts/verify_fixed.sh` の閉鎖確認で使用）で変更できます（`.env` ではなくシェル環境変数で Compose とスクリプトの双方に渡してください）。
 
 ## 演習の手順
 

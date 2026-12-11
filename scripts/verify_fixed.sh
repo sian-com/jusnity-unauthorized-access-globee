@@ -27,6 +27,18 @@ if [[ "$ready_ok" -ne 1 ]]; then
   echo "ERROR: jusnity-lab-learning-portal (hardened-solution) did not become ready on ${BASE_URL}" >&2
   exit 1
 fi
+ops_ready_ok=0
+for _ in $(seq 1 30); do
+  if docker compose exec -T portal python3 -c 'import json, sys, urllib.request; d=json.loads(urllib.request.urlopen("http://ops:8000/ready", timeout=2).read()); sys.exit(0 if d.get("service")=="jusnity-lab-ops-console" and d.get("variant")=="hardened-solution" else 1)' 2>/dev/null; then
+    ops_ready_ok=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$ops_ready_ok" -ne 1 ]]; then
+  echo "ERROR: jusnity-lab-ops-console (hardened-solution) did not become ready internally" >&2
+  exit 1
+fi
 
 # 共通の補助関数（判定は if と sys.exit で行い、assert は使わない）
 cat > "$TMP_DIR/labcheck.py" <<'PY'
@@ -382,8 +394,19 @@ st, t = login(u1, p2)
 if st != 200 or not t:
     fail(f"login with the new password expected 200, got {st}")
 
+st, _ = jcall("POST", "/api/register", {"email": f"probe-{suffix}-long@example.invalid", "password": "A" * 73})
+if st != 422:
+    fail(f"password exceeding bcrypt 72-byte limit expected 422, got {st}")
+
+import hashlib
+tok_new_hash = hashlib.sha256(tok_new.encode("utf-8")).hexdigest()
+psql(f"UPDATE lab_sessions SET expires_at = NOW() - INTERVAL '1 minute' WHERE token_sha256 = '{tok_new_hash}';")
+st, _ = jcall("GET", "/api/me", token=tok_new)
+if st != 401:
+    fail(f"expired session expected 401, got {st}")
+
 print("PASS [4]: unauthenticated/bogus -> 401, wrong current password -> 403 without side effects, change -> both old sessions 401,")
-print("          new session 200, another user's session 200, old password 401, new password 200.")
+print("          new session 200, another user's session 200, old password 401, new password 200, >72B password 422, expired session 401.")
 PY
 
 echo "ALL FIXED VERIFICATION CHECKS PASSED"

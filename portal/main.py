@@ -69,6 +69,7 @@ def current_account(conn: psycopg.Connection, authorization: Optional[str]) -> d
         FROM lab_sessions s
         JOIN lab_accounts a ON a.account_id = s.account_id
         WHERE s.token_sha256 = %s
+          AND s.expires_at > NOW()
         """,
         (sha256_hex(token),),
     ).fetchone()
@@ -78,8 +79,9 @@ def current_account(conn: psycopg.Connection, authorization: Optional[str]) -> d
 
 
 def validate_password(password: str) -> None:
-    if not (10 <= len(password) <= 128):
-        raise HTTPException(status_code=422, detail="password_length_10_to_128")
+    # pgcrypto の bcrypt (bf) は 72 バイト超を切り詰めるため、上限を 72 バイトに揃える
+    if len(password) < 10 or len(password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=422, detail="password_length_10_chars_to_72_bytes")
 
 
 @app.get("/ready")
@@ -130,6 +132,8 @@ def register(body: RegisterIn):
 
 @app.post("/api/login")
 def login(body: LoginIn):
+    if len(body.password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=401, detail="invalid_credentials")
     with get_conn() as conn:
         row = conn.execute(
             "SELECT account_id FROM lab_accounts WHERE email = %s AND password_hash = crypt(%s, password_hash)",

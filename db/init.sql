@@ -37,7 +37,8 @@ CREATE TABLE lab_sessions (
     session_id SERIAL PRIMARY KEY,
     token_sha256 TEXT NOT NULL UNIQUE CHECK (char_length(token_sha256) = 64),
     account_id INTEGER NOT NULL REFERENCES lab_accounts(account_id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '24 hours'
 );
 
 -- 関連システム（運用API）のお知らせ
