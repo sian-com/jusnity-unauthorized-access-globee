@@ -27,6 +27,18 @@ if [[ "$ready_ok" -ne 1 ]]; then
   echo "ERROR: jusnity-lab-learning-portal did not become ready on ${BASE_URL} (another service on this port?)" >&2
   exit 1
 fi
+ops_ready_ok=0
+for _ in $(seq 1 30); do
+  if docker compose exec -T portal python3 -c 'import json, sys, urllib.request; d=json.loads(urllib.request.urlopen("http://ops:8000/ready", timeout=2).read()); sys.exit(0 if d.get("service")=="jusnity-lab-ops-console" else 1)' 2>/dev/null; then
+    ops_ready_ok=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$ops_ready_ok" -ne 1 ]]; then
+  echo "ERROR: jusnity-lab-ops-console did not become ready internally" >&2
+  exit 1
+fi
 
 echo "=== [1] Settings abuse: the public client config exposes a related-system client key ==="
 curl -fsS -m 5 "${BASE_URL}/app-config.json" > "$TMP_DIR/config.json"
